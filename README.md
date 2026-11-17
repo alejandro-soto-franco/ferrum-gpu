@@ -53,7 +53,7 @@ The wheel does not bundle `libcuda`; users need the NVIDIA driver installed.
 - `cargo-oxide`: `cargo install --git https://github.com/NVIDIA/cuda-rust cargo-oxide`
 - For the Python bindings: Python 3.10+ with `maturin` + `pytest` + `numpy`
 
-## Quick start: vector-add via hand-written PTX
+## Quick start with hand-written PTX
 
 ```bash
 git clone https://github.com/alejandro-soto-franco/ferrum-gpu
@@ -66,7 +66,7 @@ Expected:
 vector_add: 1048576 elements verified
 ```
 
-## Quick start: vector-add via Rust source + cuda-oxide
+## Quick start with Rust source and cuda-oxide
 
 ```bash
 cargo install --git https://github.com/NVIDIA/cuda-rust cargo-oxide
@@ -79,7 +79,7 @@ Expected:
 vector_add (cuda-oxide): 1048576 elements verified
 ```
 
-## Quick start: 1D Stockham FFT
+## Quick start with a 1D Stockham FFT
 
 ```bash
 make example-fft
@@ -146,9 +146,8 @@ Driver: 580.159.03. CUDA Toolkit: 13.1. Date: 2026-05-29.
 `ratio = ferrum_event_us / cufft_event_us`; 1.0 is parity, lower is better.
 Event-time brackets each kernel launch with CUDA events (excludes the host
 launch path); cuFFT's plan-init is amortised across the loop and not counted.
-`make perf-gate` reports a 0.9× target (10 % faster than cuFFT); that gate is
-not yet met at any size and is tracked as an aspirational target — closing it
-needs a multi-FFT-per-block, profiler-guided kernel redesign. Per-launch
+`make perf-gate` reports a 0.9× target (10 % faster than cuFFT). No size meets it yet.
+It is tracked as an aspirational target, and closing it needs a multi-FFT-per-block, profiler-guided kernel redesign. Per-launch
 wall-clock (which includes the launch path) is measured jointly in alternating
 mode and is ≈ 0.05 / 0.10 / 0.35 µs per FFT at the three sizes.
 
