@@ -12,7 +12,8 @@ pub mod backend_impl;
 pub mod buffer;
 pub mod error;
 
-pub use buffer::CudaBuffer;
+pub use backend_impl::{CudaKernel, CudaLoadedModule};
+pub use buffer::{CudaAllocation, CudaBuffer};
 pub use error::CudaBackendError;
 
 /// Zero-sized marker selecting the CUDA backend.

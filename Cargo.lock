@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-gpu"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "cudarc",
@@ -300,7 +300,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-gpu-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "serde",
@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "ferrum-gpu-cuda"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "cudarc",

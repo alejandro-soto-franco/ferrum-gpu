@@ -27,3 +27,16 @@ fn direction_inverse_negates_sign() {
     assert_eq!(Direction::Forward.sign(), 1);
     assert_eq!(Direction::Inverse.sign(), -1);
 }
+
+#[test]
+fn full_width_dimension_products_never_wrap() {
+    let max = u32::MAX;
+    let p = Dim3::new(max, max, max);
+    assert_eq!(p.product(), (max as u128).pow(3));
+    assert_eq!(p.checked_product_u64(), None);
+    let p = Dim3::new(max, max, 1);
+    assert_eq!(p.checked_product_u64(), Some((max as u64).pow(2)));
+    assert_eq!(Dim3::new(max, max, 0).checked_product_u64(), Some(0));
+    assert!(!Dim3::new(1, 0, 1).is_nonzero());
+    assert!(Dim3::default().is_nonzero());
+}

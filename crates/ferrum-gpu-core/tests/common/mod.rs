@@ -14,12 +14,13 @@ use ferrum_gpu_core::{AnyBufferHandle, Backend, BackendId, Dim3, KernelArtifact,
 pub struct MockDevice;
 
 #[derive(Clone, Default)]
-pub struct MockBuf<T>(pub PhantomData<T>);
-unsafe impl<T> Send for MockBuf<T> {}
-unsafe impl<T> Sync for MockBuf<T> {}
+pub struct MockBuf<T>(pub PhantomData<fn() -> T>);
 impl<T: 'static> AnyBufferHandle<MockBackend> for MockBuf<T> {
     fn elem_type_id(&self) -> core::any::TypeId {
         core::any::TypeId::of::<T>()
+    }
+    fn erased_handle(&self) -> &() {
+        &()
     }
 }
 
@@ -41,6 +42,7 @@ pub struct MockBackend;
 impl Backend for MockBackend {
     type DeviceHandle = MockDevice;
     type BufferHandle<T: bytemuck::Pod> = MockBuf<T>;
+    type ErasedBufferHandle = ();
     type Stream = MockStream;
     type Module = MockModule;
     type KernelHandle = MockKernel;
@@ -72,7 +74,7 @@ impl Backend for MockBackend {
     fn get_kernel(_: &MockModule, _: &str) -> Result<MockKernel, MockError> {
         Ok(MockKernel)
     }
-    fn launch(
+    unsafe fn launch(
         _: &MockDevice,
         _: &MockStream,
         _: &MockKernel,

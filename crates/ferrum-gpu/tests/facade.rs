@@ -1,3 +1,4 @@
+#![cfg(feature = "cuda")]
 //! Integration test crate.
 
 use ferrum_gpu::{Device, cuda};
@@ -9,10 +10,12 @@ fn gpu_available() -> bool {
 }
 
 #[test]
+#[ignore = "requires a physical CUDA device"]
 fn facade_round_trip() {
-    if !gpu_available() {
-        return;
-    }
+    assert!(
+        gpu_available(),
+        "set FERRUM_GPU_HAS_CUDA=1 for physical replay"
+    );
     let dev: Device<cuda::Cuda> = cuda::Device::new(0).expect("cuda device 0");
     let n = 256;
     let mut buf = dev.alloc::<f32>(n).expect("alloc");

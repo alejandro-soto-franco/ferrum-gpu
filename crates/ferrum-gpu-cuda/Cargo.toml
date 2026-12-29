@@ -1,11 +1,12 @@
 [package]
 name = "ferrum-gpu-cuda"
-version.workspace = true
+version = "0.4.0"
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.89"
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
 description = "CUDA backend for ferrum-gpu. impl Backend for Cuda over cudarc."
 
 [dependencies]

@@ -111,15 +111,18 @@ fn main() -> anyhow::Result<()> {
     let pack = LaunchArgs::new(&args);
     let grid = Dim3::new((n as u32).div_ceil(256), 1, 1);
     let block = Dim3::new(256, 1, 1);
-    Cuda::launch(
-        dev.handle(),
-        dev.default_stream(),
-        &kernel,
-        grid,
-        block,
-        0,
-        pack,
-    )?;
+    // SAFETY: the vector-add kernel accesses n elements of distinct input/output buffers.
+    unsafe {
+        Cuda::launch(
+            dev.handle(),
+            dev.default_stream(),
+            &kernel,
+            grid,
+            block,
+            0,
+            pack,
+        )
+    }?;
     dev.sync()?;
 
     let mut c = vec![0.0_f32; n as usize];

@@ -2,7 +2,7 @@
 
 Pure-Rust GPU compute substrate with Python bindings. FFT kernels run on NVIDIA GPUs today via [cuda-oxide](https://github.com/NVIDIA/cuda-rust/tree/main/cuda-oxide) (Rust source compiled to PTX, no CUDA C). Cross-vendor support via spirv-oxide → Vulkan is the v0.2 roadmap.
 
-`v0.1.0` is live on PyPI:
+The existing Python `0.3.0` wheel is live on PyPI (Linux x86-64, CPython ABI3):
 
 ```bash
 pip install ferrum-gpu
@@ -21,6 +21,10 @@ print(fgpu.fft.fft_1d_c2c_pow2(arr, log_n=2, device=dev))
 ```
 
 29 GPU integration tests verify the 1D and 2D Stockham FFTs against `numpy.fft.fft` / `numpy.fft.fft2` (1D: 16 cases, 2D: 13 cases) within 1e-3 to 1e-4 relative error.
+
+## Host substrate 0.4
+
+The raw host launch API now requires an explicit unsafe call. Owned CUDA byte allocations replace raw host trait-object pointer recovery; checked byte extents, context identity, aligned scalar words, manifest admission and synchronous execution delimit the host interface. Module caches distinguish exact artifact content from the symbolic key. This does not certify arbitrary GPU code: the caller still establishes actual kernel ABI, memory bounds and race freedom. The independent Tarskian width receipt is verification-only, not a runtime dependency. The Python FFT wheel remains on its separate release line.
 
 The workspace ships:
 

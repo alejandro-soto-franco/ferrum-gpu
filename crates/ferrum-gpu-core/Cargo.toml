@@ -1,21 +1,22 @@
 [package]
 name = "ferrum-gpu-core"
-version.workspace = true
+version = "0.4.0"
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.89"
 authors.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
 description = "Core substrate types for ferrum-gpu: Backend trait, KernelArtifact, errors. no_std + alloc."
 
 [features]
 default = []
-std = []
+std = ["thiserror/std"]
 
 [dependencies]
 bytemuck = { workspace = true }
 serde = { workspace = true, features = ["alloc"] }
-thiserror = { workspace = true }
+thiserror = { version = "2", default-features = false }
 
 [dev-dependencies]
 serde_json = { workspace = true }

@@ -23,8 +23,23 @@ impl Dim3 {
     }
 
     /// Total number of threads (or workgroup invocations) when used as a block dim.
-    pub const fn product(self) -> u64 {
-        (self.x as u64) * (self.y as u64) * (self.z as u64)
+    pub const fn product(self) -> u128 {
+        (self.x as u128) * (self.y as u128) * (self.z as u128)
+    }
+
+    /// Exact product when representable in a 64-bit counter.
+    pub const fn checked_product_u64(self) -> Option<u64> {
+        let p = self.product();
+        if p <= u64::MAX as u128 {
+            Some(p as u64)
+        } else {
+            None
+        }
+    }
+
+    /// Whether all three launch dimensions are nonzero.
+    pub const fn is_nonzero(self) -> bool {
+        self.x != 0 && self.y != 0 && self.z != 0
     }
 }
 

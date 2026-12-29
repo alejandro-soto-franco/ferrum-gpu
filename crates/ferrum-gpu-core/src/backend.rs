@@ -6,14 +6,16 @@ use crate::artifact::{BackendId, KernelArtifact};
 use crate::dim::Dim3;
 use crate::launch::LaunchArgs;
 
-/// Contract every backend implementation must satisfy. Each method is
-/// async-free in v0.1.0; streams are present in the signature so future
-/// async APIs can layer on without trait breakage.
+/// Backend-owned device resources and explicit raw kernel admission.
+/// Copies and allocation are synchronous; raw launches require the caller
+/// to establish the actual kernel ABI and access semantics.
 pub trait Backend: 'static + Send + Sync + Sized {
     /// Opaque device handle owned by `Device<Self>`.
     type DeviceHandle: Clone + Send + Sync;
     /// Backend-owned buffer of `T` on the device.
     type BufferHandle<T: Pod>: Send + Sync;
+    /// Opaque backend-owned allocation used by type-erased launch arguments.
+    type ErasedBufferHandle: Send + Sync;
     /// Execution stream / queue handle.
     type Stream: Clone + Send + Sync;
     /// A loaded module (collection of kernels).
@@ -58,8 +60,26 @@ pub trait Backend: 'static + Send + Sync + Sized {
         mangled_name: &str,
     ) -> Result<Self::KernelHandle, Self::Error>;
 
-    /// Launch a kernel on the given stream.
-    fn launch(
+    /// Launch a raw kernel on the given stream, synchronously.
+    ///
+    /// # Safety
+    /// The caller must establish the actual compiled kernel ABI, argument
+    /// count/types/widths, valid device bounds and initialization, launch
+    /// geometry, and absence of conflicting memory accesses or data races.
+    /// Metadata and successful driver loading are not execution proofs.
+    /// The buffers and the compiled module must remain valid for all work.
+    ///
+    /// Raw dispatch is not callable from safe Rust:
+    /// ```compile_fail
+    /// use ferrum_gpu_core::{Backend, Dim3, LaunchArgs};
+    /// fn dispatch<B: Backend>(
+    ///     d: &B::DeviceHandle, s: &B::Stream, k: &B::KernelHandle,
+    ///     args: LaunchArgs<'_, B>,
+    /// ) {
+    ///     B::launch(d, s, k, Dim3::default(), Dim3::default(), 0, args).ok();
+    /// }
+    /// ```
+    unsafe fn launch(
         dev: &Self::DeviceHandle,
         stream: &Self::Stream,
         kernel: &Self::KernelHandle,

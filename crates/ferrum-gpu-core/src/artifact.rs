@@ -103,7 +103,7 @@ pub struct KernelMeta {
 }
 
 /// Compiled-kernel container.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KernelArtifact {
     /// Which backend produced this artifact.
     pub backend: BackendId,

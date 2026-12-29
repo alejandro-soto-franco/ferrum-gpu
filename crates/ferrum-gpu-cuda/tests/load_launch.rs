@@ -66,11 +66,12 @@ fn gpu_available() -> bool {
 }
 
 #[test]
+#[ignore = "requires a physical CUDA device"]
 fn load_and_launch_vector_add() {
-    if !gpu_available() {
-        eprintln!("skipping: set FERRUM_GPU_HAS_CUDA=1 to run");
-        return;
-    }
+    assert!(
+        gpu_available(),
+        "set FERRUM_GPU_HAS_CUDA=1 for physical replay"
+    );
     let ctx = CudaContext::new(0).expect("CUDA context");
 
     let artifact = KernelArtifact {
@@ -120,7 +121,80 @@ fn load_and_launch_vector_add() {
     let pack = LaunchArgs::new(&args);
     let grid = Dim3::new((n as u32).div_ceil(256), 1, 1);
     let block = Dim3::new(256, 1, 1);
-    Cuda::launch(&ctx, &stream, &kernel, grid, block, 0, pack).expect("launch");
+    // The separate safe preflight checks malformed host arguments without
+    // ever submitting them to CUDA.
+    let short = [LaunchArg::<Cuda>::buffer(&da)];
+    assert!(
+        Cuda::validate_launch(&ctx, &stream, &kernel, grid, block, LaunchArgs::new(&short))
+            .is_err()
+    );
+    let wrong_width = [
+        LaunchArg::<Cuda>::buffer(&da),
+        LaunchArg::<Cuda>::buffer(&db),
+        LaunchArg::<Cuda>::buffer(&dc),
+        LaunchArg::<Cuda>::scalar(&[1, 2, 3]),
+    ];
+    assert!(
+        Cuda::validate_launch(
+            &ctx,
+            &stream,
+            &kernel,
+            grid,
+            block,
+            LaunchArgs::new(&wrong_width)
+        )
+        .is_err()
+    );
+    let wrong_kind = [
+        LaunchArg::<Cuda>::scalar(n_bytes),
+        LaunchArg::<Cuda>::buffer(&db),
+        LaunchArg::<Cuda>::buffer(&dc),
+        LaunchArg::<Cuda>::scalar(n_bytes),
+    ];
+    assert!(
+        Cuda::validate_launch(
+            &ctx,
+            &stream,
+            &kernel,
+            grid,
+            block,
+            LaunchArgs::new(&wrong_kind)
+        )
+        .is_err()
+    );
+    assert!(
+        Cuda::validate_launch(
+            &ctx,
+            &stream,
+            &kernel,
+            Dim3::new(0, 1, 1),
+            block,
+            LaunchArgs::new(&args)
+        )
+        .is_err()
+    );
+    let integers = Cuda::alloc_zeros::<u32>(&ctx, n as usize).unwrap();
+    let wrong_type = [
+        LaunchArg::<Cuda>::buffer(&integers),
+        LaunchArg::<Cuda>::buffer(&db),
+        LaunchArg::<Cuda>::buffer(&dc),
+        LaunchArg::<Cuda>::scalar(n_bytes),
+    ];
+    assert!(
+        Cuda::validate_launch(
+            &ctx,
+            &stream,
+            &kernel,
+            grid,
+            block,
+            LaunchArgs::new(&wrong_type)
+        )
+        .is_err()
+    );
+    Cuda::validate_launch(&ctx, &stream, &kernel, grid, block, LaunchArgs::new(&args)).unwrap();
+    // SAFETY: literal PTX has three n-element f32 pointers and one i32
+    // length; launch covers n elements, inputs and output are distinct.
+    unsafe { Cuda::launch(&ctx, &stream, &kernel, grid, block, 0, pack) }.expect("launch");
     Cuda::sync_stream(&ctx, &stream).unwrap();
 
     let mut c = vec![0.0_f32; n as usize];

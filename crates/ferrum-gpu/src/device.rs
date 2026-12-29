@@ -12,7 +12,7 @@ use crate::buffer::Buffer;
 pub struct Device<B: Backend> {
     pub(crate) inner: B::DeviceHandle,
     pub(crate) default_stream: B::Stream,
-    pub(crate) modules: Mutex<HashMap<&'static str, B::Module>>,
+    pub(crate) modules: Mutex<HashMap<&'static str, (KernelArtifact, B::Module)>>,
 }
 
 impl<B: Backend> Device<B> {
@@ -37,18 +37,18 @@ impl<B: Backend> Device<B> {
         B::sync_stream(&self.inner, &self.default_stream)
     }
 
-    /// Load (or return cached) module for the given crate identifier.
+    /// Load (or return cached) module only for identical artifact content.
     pub fn load_or_cache(
         &self,
         crate_name: &'static str,
         art: &KernelArtifact,
     ) -> Result<B::Module, B::Error> {
         let mut cache = self.modules.lock();
-        if let Some(m) = cache.get(crate_name) {
+        if let Some((_, m)) = cache.get(crate_name).filter(|(cached, _)| cached == art) {
             return Ok(m.clone());
         }
         let module = B::load_module(&self.inner, art)?;
-        cache.insert(crate_name, module.clone());
+        cache.insert(crate_name, (art.clone(), module.clone()));
         Ok(module)
     }
 

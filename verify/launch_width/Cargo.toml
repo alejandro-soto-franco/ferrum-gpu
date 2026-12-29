@@ -1,0 +1,11 @@
+[package]
+name = "ferrum-launch-width-witness"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+ferrum-gpu-core = { path = "../../crates/ferrum-gpu-core" }
+tarskian = "=0.1.0-alpha.1"

@@ -12,16 +12,18 @@ use crate::backend::Backend;
 /// Object-safe view of a backend buffer handle, used for runtime-typed
 /// argument packing.
 pub trait AnyBufferHandle<B: Backend>: Send + Sync {
-    /// `TypeId` of the buffer's element type, used by the backend to
-    /// validate kernel-arg layouts at launch time.
+    /// Reported element type of the view. Backends must validate their actual
+    /// allocation metadata rather than treating a downstream report as proof.
     fn elem_type_id(&self) -> TypeId;
+    /// Borrow the backend-owned allocation without reinterpreting a trait object.
+    fn erased_handle(&self) -> &B::ErasedBufferHandle;
 }
 
 /// A single launch argument.
 pub enum LaunchArg<'a, B: Backend> {
     /// A buffer argument (passed by reference to the backend handle).
     Buffer(BufferArg<'a, B>),
-    /// A scalar argument (the raw bytes of a `Pod` value).
+    /// A scalar argument (the native-endian raw bytes of a `Pod` value).
     Scalar(&'a [u8]),
 }
 
@@ -33,7 +35,7 @@ impl<'a, B: Backend> LaunchArg<'a, B> {
     }
 
     /// Construct a scalar argument from raw `Pod` bytes (use
-    /// `bytemuck::bytes_of(&x)`).
+    /// `bytemuck::bytes_of(&x)`). The raw launch contract still applies.
     pub fn scalar(bytes: &'a [u8]) -> Self {
         Self::Scalar(bytes)
     }

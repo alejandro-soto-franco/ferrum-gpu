@@ -1,138 +1,132 @@
-//! `CudaBuffer<T>` — an owned device allocation backed by raw cudarc driver calls.
-//!
-//! Using the low-level `cudarc::driver::result` layer lets us work with any
-//! `T: bytemuck::Pod` without requiring `cudarc`'s `DeviceRepr + ValidAsZeroBits`
-//! bounds, which are not implied by `Pod`.
-
+//! Byte-backed CUDA allocation using cudarc's owned slices and copy tracking.
+use std::any::TypeId;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
+use crate::CudaBackendError;
 use bytemuck::Pod;
-use cudarc::driver::{CudaContext, CudaStream, result};
+use cudarc::driver::{CudaContext, CudaSlice, CudaStream};
 
-/// Owned device buffer of `n` elements of type `T`.
-///
-/// Drop frees the underlying device allocation synchronously via the stream
-/// the buffer was created on.
-///
-/// `#[repr(C)]` is load-bearing: the kernel-launch path in `backend_impl.rs`
-/// reads `ptr` at offset 0 of the struct via a type-erased view in order to
-/// pack `LaunchArg::Buffer` handles into the raw `cuLaunchKernel` arg vector.
-/// `PhantomData<T>` is zero-sized so the prefix layout (CUdeviceptr, usize,
-/// Arc<CudaStream>) is identical for every `T`.
-#[repr(C)]
-pub struct CudaBuffer<T: Pod> {
-    /// Raw device pointer.
-    pub(crate) ptr: cudarc::driver::sys::CUdeviceptr,
-    /// Number of elements (not bytes).
-    pub(crate) len: usize,
-    /// Stream the buffer was allocated on; kept alive so drop can synchronize.
-    pub(crate) stream: Arc<CudaStream>,
-    pub(crate) _marker: PhantomData<T>,
+/// Opaque allocation shared by the typed and erased views. Fields are private
+/// to the backend, so a downstream safe trait implementation cannot fabricate
+/// a device pointer or claim a different context for it.
+pub struct CudaAllocation {
+    pub(crate) data: Option<CudaSlice<u8>>,
+    pub(crate) context: Arc<CudaContext>,
+    pub(crate) elem_type: TypeId,
+    pub(crate) elem_size: usize,
 }
 
-// SAFETY: `CUdeviceptr` is an integer alias for a device-side address. The
-// buffer does not hold any host-side pointer to `T`; the `PhantomData<T>` is
-// purely for type-level tracking. Device memory is not accessible from the
-// host without an explicit copy call, so sharing or sending the handle across
-// threads is safe regardless of whether `T` itself is `Send`/`Sync`.
-unsafe impl<T: Pod> Send for CudaBuffer<T> {}
-// SAFETY: same reasoning as the preceding Send impl. Sharing &CudaBuffer<T>
-// across threads only exposes the device pointer (an integer) and length,
-// neither of which is a `T`-typed host-side value.
-unsafe impl<T: Pod> Sync for CudaBuffer<T> {}
+/// Owned device buffer of n elements of T, represented by a CUDA byte slice.
+pub struct CudaBuffer<T: Pod> {
+    pub(crate) allocation: CudaAllocation,
+    len: usize,
+    marker: PhantomData<fn() -> T>,
+}
 
-impl<T: Pod> Drop for CudaBuffer<T> {
-    fn drop(&mut self) {
-        if self.ptr == 0 || self.len == 0 {
-            return;
-        }
-        // Synchronize before freeing to ensure in-flight async copies are done.
-        let _ = self.stream.synchronize();
-        // SAFETY: ptr was allocated with malloc_sync or malloc_async on this
-        // stream; we only free once (this is the only Drop impl).
-        let _ = unsafe { result::free_sync(self.ptr) };
-    }
+pub(crate) fn checked_bytes(n: usize, elem_size: usize) -> Result<usize, CudaBackendError> {
+    ferrum_gpu_core::checked_allocation_bytes(n, elem_size).ok_or(CudaBackendError::SizeOverflow)
 }
 
 impl<T: Pod> CudaBuffer<T> {
-    /// Allocate `n` elements of `T`, zero-initialised.
     pub(crate) fn alloc_zeros(
         ctx: &Arc<CudaContext>,
         stream: &Arc<CudaStream>,
         n: usize,
-    ) -> Result<Self, cudarc::driver::DriverError> {
-        let num_bytes = n * std::mem::size_of::<T>();
-        ctx.bind_to_thread()?;
-        let ptr = if num_bytes == 0 {
-            0
+    ) -> Result<Self, CudaBackendError> {
+        let elem_size = std::mem::size_of::<T>();
+        let bytes = checked_bytes(n, elem_size)?;
+        if !Arc::ptr_eq(ctx, stream.context()) {
+            return Err(CudaBackendError::ContextMismatch);
+        }
+        let data = if bytes == 0 {
+            None
         } else {
-            // SAFETY: malloc_sync does not depend on element type; we treat the
-            // memory as a byte array for the subsequent memset.
-            let p = unsafe { result::malloc_sync(num_bytes) }?;
-            // Zero the allocation synchronously.
-            // SAFETY: p is freshly allocated, num_bytes matches, stream is valid.
-            unsafe {
-                result::memset_d8_async(p, 0, num_bytes, stream.cu_stream())?;
-            }
+            let data = stream.alloc_zeros::<u8>(bytes)?;
             stream.synchronize()?;
-            p
+            Some(data)
         };
-        Ok(CudaBuffer {
-            ptr,
+        Ok(Self {
+            allocation: CudaAllocation {
+                data,
+                context: ctx.clone(),
+                elem_type: TypeId::of::<T>(),
+                elem_size,
+            },
             len: n,
-            stream: stream.clone(),
-            _marker: PhantomData,
+            marker: PhantomData,
         })
     }
 
-    /// Copy a host slice into this buffer (synchronous from caller's perspective).
     pub(crate) fn copy_from_host(
         &mut self,
         ctx: &Arc<CudaContext>,
         src: &[T],
-    ) -> Result<(), cudarc::driver::DriverError> {
-        assert!(
-            src.len() <= self.len,
-            "copy_h2d: src.len() ({}) > buf.len() ({})",
-            src.len(),
-            self.len
-        );
-        if src.is_empty() {
+    ) -> Result<(), CudaBackendError> {
+        if !Arc::ptr_eq(ctx, &self.allocation.context) {
+            return Err(CudaBackendError::ContextMismatch);
+        }
+        if src.len() > self.len {
+            return Err(CudaBackendError::CopyBounds);
+        }
+        if src.is_empty() || self.allocation.elem_size == 0 {
             return Ok(());
         }
-        ctx.bind_to_thread()?;
-        // SAFETY: ptr is valid, src lives for the duration of the async call,
-        // and we synchronize before returning.
-        unsafe {
-            result::memcpy_htod_async(self.ptr, src, self.stream.cu_stream())?;
-        }
-        self.stream.synchronize()?;
+        let data = self
+            .allocation
+            .data
+            .as_mut()
+            .ok_or(CudaBackendError::CopyBounds)?;
+        let stream = data.stream().clone();
+        stream.memcpy_htod(bytemuck::cast_slice::<T, u8>(src), data)?;
+        stream.synchronize()?;
         Ok(())
     }
 
-    /// Copy this buffer into a host slice (synchronous from caller's perspective).
     pub(crate) fn copy_to_host(
         &self,
         ctx: &Arc<CudaContext>,
         dst: &mut [T],
-    ) -> Result<(), cudarc::driver::DriverError> {
-        assert!(
-            dst.len() >= self.len,
-            "copy_d2h: dst.len() ({}) < buf.len() ({})",
-            dst.len(),
-            self.len
-        );
-        if self.len == 0 {
+    ) -> Result<(), CudaBackendError> {
+        if !Arc::ptr_eq(ctx, &self.allocation.context) {
+            return Err(CudaBackendError::ContextMismatch);
+        }
+        if dst.len() < self.len {
+            return Err(CudaBackendError::CopyBounds);
+        }
+        if self.len == 0 || self.allocation.elem_size == 0 {
             return Ok(());
         }
-        ctx.bind_to_thread()?;
-        // SAFETY: ptr is valid for self.len elements of T; dst is long enough;
-        // we synchronize before returning so dst is populated before we exit.
-        unsafe {
-            result::memcpy_dtoh_async(&mut dst[..self.len], self.ptr, self.stream.cu_stream())?;
-        }
-        self.stream.synchronize()?;
+        let data = self
+            .allocation
+            .data
+            .as_ref()
+            .ok_or(CudaBackendError::CopyBounds)?;
+        let stream = data.stream();
+        stream.memcpy_dtoh(
+            data,
+            bytemuck::cast_slice_mut::<T, u8>(&mut dst[..self.len]),
+        )?;
+        stream.synchronize()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn allocation_size_is_checked_before_driver_calls() {
+        assert_eq!(checked_bytes(0, 4).unwrap(), 0);
+        assert_eq!(checked_bytes(3, 4).unwrap(), 12);
+        assert_eq!(checked_bytes(usize::MAX, 0).unwrap(), 0);
+        assert!(matches!(
+            checked_bytes(usize::MAX, 4),
+            Err(CudaBackendError::SizeOverflow)
+        ));
+        assert!(matches!(
+            checked_bytes(isize::MAX as usize + 1, 1),
+            Err(CudaBackendError::SizeOverflow)
+        ));
     }
 }

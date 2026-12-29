@@ -23,6 +23,19 @@ pub enum CudaBackendError {
     #[error("kernel not found in module: {0}")]
     KernelNotFound(String),
 
+    /// Allocation size is not representable in the host addressable byte domain.
+    #[error("allocation byte size overflow")]
+    SizeOverflow,
+    /// A buffer, module or stream belongs to a different CUDA context.
+    #[error("CUDA context mismatch")]
+    ContextMismatch,
+    /// Host/device slice lengths do not match the copy contract.
+    #[error("copy exceeds buffer capacity or destination is too short")]
+    CopyBounds,
+    /// A raw launch or its declared metadata fails admission.
+    #[error("invalid kernel contract: {0}")]
+    InvalidContract(&'static str),
+
     /// The requested target architecture is incompatible with the loaded device.
     #[error("target mismatch: artifact targets {artifact}, device is {device}")]
     TargetMismatch {
