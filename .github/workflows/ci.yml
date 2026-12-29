@@ -40,20 +40,21 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
 
       # Host checks do not need the compiler-private cuda-oxide toolchain.
-      - uses: dtolnay/rust-toolchain@1.89
-        with:
-          components: rustfmt, clippy
+      - name: Install host toolchains
+        run: |
+          rustup toolchain install 1.89.0 --profile minimal --component clippy
+          rustup toolchain install 1.98.1 --profile minimal --component rustfmt
       - name: fmt check
-        run: cargo +1.89 fmt --all -- --check
+        run: cargo +1.98.1 fmt --all -- --check
 
       - name: check ferrum-gpu-core
-        run: cargo +1.89 check -p ferrum-gpu-core
+        run: cargo +1.89.0 check -p ferrum-gpu-core
 
       - name: check ferrum-gpu-fft
-        run: cargo +1.89 check -p ferrum-gpu-fft
+        run: cargo +1.89.0 check -p ferrum-gpu-fft
 
       - name: clippy ferrum-gpu-core
-        run: cargo +1.89 clippy -p ferrum-gpu-core --all-targets -- -D warnings
+        run: cargo +1.89.0 clippy -p ferrum-gpu-core --all-targets -- -D warnings
 
       - name: clippy ferrum-gpu-fft
-        run: cargo +1.89 clippy -p ferrum-gpu-fft --all-targets -- -D warnings
+        run: cargo +1.89.0 clippy -p ferrum-gpu-fft --all-targets -- -D warnings

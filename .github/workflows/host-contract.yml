@@ -11,17 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.89
-        with:
-          components: clippy
-          targets: thumbv7em-none-eabihf
+      - name: Install minimum Rust and no-std target
+        run: rustup toolchain install 1.89.0 --profile minimal --component clippy --target thumbv7em-none-eabihf
       - name: Host tests, no GPU assumed
-        run: cargo +1.89 test --locked -p ferrum-gpu-core -p ferrum-gpu-cuda -p ferrum-gpu
+        run: cargo +1.89.0 test --locked -p ferrum-gpu-core -p ferrum-gpu-cuda -p ferrum-gpu
       - name: Backend-free facade
-        run: cargo +1.89 test --locked -p ferrum-gpu --no-default-features
+        run: cargo +1.89.0 test --locked -p ferrum-gpu --no-default-features
       - name: Genuine no_std target
-        run: cargo +1.89 check --locked -p ferrum-gpu-core --no-default-features --target thumbv7em-none-eabihf
+        run: cargo +1.89.0 check --locked -p ferrum-gpu-core --no-default-features --target thumbv7em-none-eabihf
       - name: Strict host lint
-        run: cargo +1.89 clippy --locked -p ferrum-gpu-core -p ferrum-gpu-cuda -p ferrum-gpu --all-targets -- -D warnings
+        run: cargo +1.89.0 clippy --locked -p ferrum-gpu-core -p ferrum-gpu-cuda -p ferrum-gpu --all-targets -- -D warnings
       - name: Independent integer width witness
-        run: cargo +1.89 run --locked --release --manifest-path verify/launch_width/Cargo.toml
+        run: cargo +1.89.0 run --locked --release --manifest-path verify/launch_width/Cargo.toml
