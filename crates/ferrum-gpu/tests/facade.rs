@@ -1,14 +1,16 @@
-#![cfg(feature = "cuda")]
 //! Integration test crate.
 
+#[cfg(feature = "cuda")]
 use ferrum_gpu::{Device, cuda};
 
+#[cfg(feature = "cuda")]
 fn gpu_available() -> bool {
     std::env::var("FERRUM_GPU_HAS_CUDA")
         .map(|v| v == "1")
         .unwrap_or(false)
 }
 
+#[cfg(feature = "cuda")]
 #[test]
 #[ignore = "requires a physical CUDA device"]
 fn facade_round_trip() {
