@@ -1,0 +1,51 @@
+% pdflatex example.tex
+% pdftocairo -png -singlefile -scale-to 1480 example.pdf example
+\documentclass[11pt,border=7pt]{standalone}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\definecolor{ResearchBlue}{HTML}{2F5D9E}
+\definecolor{ResearchOrange}{HTML}{C0662B}
+\definecolor{ResearchGreen}{HTML}{3C8D5A}
+\definecolor{ResearchRed}{HTML}{A8322D}
+\definecolor{ResearchGrid}{HTML}{E5E7EA}
+\newcommand{\ResearchFigureFont}{\fontencoding{OT1}\fontfamily{cmr}\selectfont}
+\pgfplotsset{
+  research axis/.style={
+    scale only axis,
+    axis line style={black},
+    axis x line*=bottom,
+    axis y line*=left,
+    tick style={black},
+    tick align=outside,
+    xmajorgrids,
+    grid style={ResearchGrid},
+    tick label style={font=\ResearchFigureFont\footnotesize, text=black},
+    label style={font=\ResearchFigureFont\small, text=black},
+    every axis plot/.append style={line width=0.9pt}
+  }
+}
+
+\usetikzlibrary{arrows.meta,calc}
+\colorlet{b}{ResearchBlue}
+\colorlet{o}{ResearchOrange}
+\colorlet{g}{ResearchGrid}
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,>=Stealth,line cap=round,line join=round]
+\path[use as bounding box] (0,0) rectangle (264,176);
+\node[font=\bfseries] at (132,166) {Four samples and their Fourier modes};
+
+\foreach \h/\label in {99/{Input $x_n$},31/{Output $X_k$}}{
+ \node[anchor=west] at (0,\h+32) {\label};
+ \draw[->] (18,\h)--(252,\h);
+ \foreach \i in {0,1,2,3} {
+  \draw (45+58*\i,\h-3)--(45+58*\i,\h+3);
+  \node[below] at (45+58*\i,\h-3) {$\i$};}}
+\foreach \i/\v in {0/1,1/2,2/3,3/4}{
+ \draw[b,line width=2pt] (45+58*\i,99)--++(0,\v*8) node[above,text=black] {$\v$};
+ \fill[b] (45+58*\i,99+\v*8) circle(2.7pt);}
+\foreach \i/\v in {0/10,1/{-2+2i},2/{-2},3/{-2-2i}}
+ \node[fill=o!10,rounded corners=2pt] at (45+58*\i,48) {$\v$};
+
+\end{tikzpicture}
+\end{document}

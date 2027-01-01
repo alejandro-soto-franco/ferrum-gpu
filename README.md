@@ -1,8 +1,14 @@
 # ferrum-gpu
 
-Pure-Rust GPU compute substrate with Python bindings. FFT kernels run on NVIDIA GPUs today via [cuda-oxide](https://github.com/NVIDIA/cuda-rust/tree/main/cuda-oxide) (Rust source compiled to PTX, no CUDA C). Cross-vendor support via spirv-oxide → Vulkan is the v0.2 roadmap.
+![Rust · GPU computing](https://img.shields.io/badge/Rust-GPU%20computing-26675f?style=flat-square)
 
-The existing Python `0.3.0` wheel is live on PyPI (Linux x86-64, CPython ABI3):
+The Python example below transforms four complex numbers on an NVIDIA GPU. The FFT kernels are written in Rust and compiled to PTX by [cuda-oxide](https://github.com/NVIDIA/cuda-rust/tree/main/cuda-oxide). The packaged wheel targets Linux x86-64.
+
+[Runtime requirements (wheel users)](#runtime-requirements-wheel-users) · [Python development](#python-development)
+
+<img src="docs/readme/example.png" alt="The DFT of 1, 2, 3 and 4 gives 10, minus 2 plus 2i, minus 2 and minus 2 minus 2i." width="610">
+
+The zero mode sums the four inputs. The two complex modes form a conjugate pair, as the Python example shows. [Figure source](docs/readme/example.tex)
 
 ```bash
 pip install ferrum-gpu
